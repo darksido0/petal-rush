@@ -1,28 +1,40 @@
-# petal-rush
+# Petal Rush
 trying out 
 
-## Play Petal Rush
+A three-act WebGL 2 adventure. Race four rivals, hunt six stars across the valley, ruins and snowfields, then battle the Sky Guardian at the end of the mill course.
 
-Select Adventure to race across floating islands, glide through the valley, ruins and snowfields, then swing between the mill decks in 3D. Time Trial lets you focus on the race.
+## Development
 
-### Run locally
-
-Use a browser with WebGL 2 support. From the repository root, run
+Use Node 22.12+ and npm.
 
 ```sh
-python3 -m http.server 8000
+npm install
+npm run dev
 ```
 
-Open [localhost:8000](http://localhost:8000/). The game uses JavaScript modules and includes its assets and Three.js locally. No build step is required.
+Run `npm test` for the simulation and camera checks. The tests exercise game logic with a mock renderer. They do not benchmark GPU performance.
 
-### Controls
+```sh
+npm run build
+npm run preview
+```
+
+Deploy the contents of the generated `dist/` directory to a static HTTP host. Relative URLs support subdirectories. The source requires Vite to resolve ES imports.
+
+## Controls
 
 | Act | Keyboard |
 | --- | --- |
-| Race | A/D to steer, S to brake, Shift or Space to boost |
-| 2D platformer | A/D to move, Space to jump, hold Space to glide, S in midair to slam |
-| 3D mill | WASD to move, Space to jump, F to hook or deflect, C to change camera |
+| Race | A/D steer, S brakes, Shift or Space boosts. Tap boost during a jump to roll. |
+| Valley | A/D move, Space jumps and glides, S slams. |
+| Mill | WASD moves, Space jumps, C cycles cameras, F swings or deflects. |
 
-Arrow keys also work for movement. On mobile, use the on-screen controls.
+Arrow keys also work. Escape pauses. On mobile use the touch buttons. Break the Guardian's shield by landing on all three seals, then return four shots when the target turns gold.
 
-Three.js is distributed under the [MIT license](THREE-LICENSE.txt).
+Settings and best times are stored locally. High and Ultra use floating-point render targets when supported. Low disables dynamic shadows. Reduced motion limits camera shake, field-of-view changes and speed streaks.
+
+## Project
+
+The race and platformers live in game.js and quest.js. Physics.js supplies the fixed simulation clock. CameraController.js, PostProcessing.js and Environment.js handle the WebGL presentation. AssetManager.js preloads local assets. UIManager.js handles preferences. Run `node bird.mjs` to regenerate the original animated swift GLB.
+
+Three.js and its addons are distributed under the [MIT license](THREE-LICENSE.txt).

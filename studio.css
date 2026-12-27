@@ -1,0 +1,20 @@
+#loading{position:fixed;inset:0;background:radial-gradient(ellipse at bottom,#213d65,#07142e);display:grid;place-content:center;gap:22px;text-align:center;font:italic 1000 32px Arial;letter-spacing:-2px;z-index:100}
+progress{accent-color:#74ffeb;height:7px;width:225px}
+#settings,#options button,#options select{border:1px solid #c2faf942;background:#102846;color:white;border-radius:12px;padding:10px 15px;cursor:pointer;font-weight:700}
+#settings{position:fixed;top:18px;right:24px;z-index:15;display:none;background:#071732bf}
+.home #settings{display:block}
+#options{border:1px solid #9fe6fc47;border-radius:24px;background:linear-gradient(135deg,#172f51,#091833);color:white;width:min(390px,82vw);padding:26px;max-height:78dvh;overflow:auto;touch-action:pan-y;box-shadow:0 20px 80px #0006}
+#options::backdrop{background:#040c20ad;backdrop-filter:blur(8px)}
+#options h2{margin:0 0 20px;font:900 italic 28px Arial}
+#options label{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #ffffff1c;padding:13px 0;gap:10px;font-size:15px}
+#options input{accent-color:#70eee4}
+#options h3{color:#7efbef;font:800 12px Arial;letter-spacing:2px;text-transform:uppercase}
+#options p{font:14px/1.5 Arial;color:#dae9ff}
+#options #closeOptions{background:#93fdee;color:#10213d;float:right}
+
+#menu{animation:arrive .55s ease-out}
+@keyframes arrive{from{opacity:.1;transform:translateY(12px)}}
+@media(max-width:620px){#settings{font-size:11px;top:9px;right:10px;padding:7px}#menu{overflow-y:auto;touch-action:pan-y}}
+@media(prefers-reduced-motion:reduce){#menu{animation:none}}
+@media(min-width:721px) and (max-height:670px){#menu{width:38vw}#menu p{font-size:14px}.keys{display:none}}
+@media(max-width:540px) and (orientation:portrait){#menu h1{margin-top:6px}.home #settings{top:12px}#menu .overline{margin-bottom:14px}#menu p{font-size:13px}}

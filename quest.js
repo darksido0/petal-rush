@@ -1,9 +1,14 @@
+import {settings} from './UIManager.js'
+import {assets} from './AssetManager.js'
+import {draw as present} from './PostProcessing.js'
+import {CameraController} from './CameraController.js'
+import {fixedClock} from './Physics.js'
 export function adventure(T,renderer,fx,save,home){
-const $=id=>document.getElementById(id),root=$('quest'),canvas=$('paint'),c=canvas.getContext('2d'),bg=new Image();bg.src='./valley.png';
+const $=id=>document.getElementById(id),root=$('quest'),canvas=$('paint'),c=canvas.getContext('2d'),bg=new Image();bg.src=assets['valley.webp'];
 const regions=['Windmill Valley','Sunspun Ruins','Frostpeak Pass'];
 const landscapes=[bg,new Image(),new Image()];
 function loadRegions(){
- if(!landscapes[1].src){landscapes[1].src='./ruins.png';landscapes[2].src='./snow.png'}
+ if(!landscapes[1].src){landscapes[1].src=assets['ruins.webp'];landscapes[2].src=assets['snow.webp']}
 }
 let zone=-1;
 const clamp=T.MathUtils.clamp,keys={},map={KeyF:'hook',KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Space:'jump',KeyJ:'jump'};
@@ -126,7 +131,10 @@ function fight(dt){
  mill.shot=null;mill.next=mill.duel?.55+.2*mill.hp:2.9-.45*turns
 }
 
+let initial,simulate=fixedClock(120)
+$('restartAct').onclick=()=>begin({...initial})
 function level(d){
+ initial={...d};simulate=fixedClock(120)
  if(d.act===2)loadRegions();zone=-1;
  $('info').style.cssText='';
  victory=0;data=d;if(!d.practice)save({...d});deep=d.act===3;view=0;$('view').hidden=!deep;$('view').textContent=touch?'Camera':'Camera · C';t=0;checkpoint=0;cam=0;clear();shock=-1;flash=0;turns=0;modeTime=0;
@@ -319,7 +327,7 @@ function loop(now){
  if(!running)return;
  let dt=Math.max(0,Math.min(.08,(now-prev)/1000));prev=now;
  if(!paused){
-  while(dt>0&&!paused){let step=Math.min(dt,1/100);tick(step);dt-=step}
+  simulate(dt,h=>{tick(h);return !paused})
   $('bank').textContent='●  '+data.coins;
   if(deep)world.draw(renderer,p,t,cam,shock,flash,pl,victory,view,mill);else paint();
  }
@@ -525,7 +533,7 @@ function onDeck(a,x,z){
 }
 function makeWorld(T,pl,coins,enemies,targets){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.15,155);
- const sky=new T.TextureLoader().load('./mill.png');sky.colorSpace=T.SRGBColorSpace;
+ const sky=new T.TextureLoader().load(assets['mill.webp']);sky.colorSpace=T.SRGBColorSpace;
  const mist=new T.Color(0xc9dfda);scene.background=mist;scene.fog=new T.FogExp2(0xffe6bd,.019);
  const sun=new T.DirectionalLight(0xffe2ad,2.6);
  sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
@@ -823,6 +831,7 @@ function makeWorld(T,pl,coins,enemies,targets){
  let heading=1.2,lean=0;
 
  // Travel offsets and unit directions from the arena to the camera.
+ const rig=new CameraController(),aim=new T.Vector3(),blockers=[];
  const offsets=[[-.8,4.65,10.25,0,.49,.872],[-7.2,7.7,9.6,-.35,.59,.73],[0,14.8,4.8,0,.89,.456],[-11,6.1,0,0,.49,.872]];
  const arenaAxis=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),corner=new T.Vector3();
  function arenaDistance(aspect){
@@ -848,7 +857,7 @@ function makeWorld(T,pl,coins,enemies,targets){
  return {
  reset(cs,es,ts){coins=cs;enemies=es;targets=ts;eye.splice(0,6,...offsets[0]);last=-1;heading=1.2;lean=0;forward=0;blend=0;lookY=0;lookZ=0},
  draw(renderer,p,t,cam,shock,flash,pl,victory=0,view=0,mill={anchors:[],hit:-10}){
-  const dt=last<0?.1:Math.min(.1,t-last);last=t;
+  const dt=last<0?.1:Math.max(0,Math.min(.1,t-last));last=t;
   effects(mill,p,t,dt);
   const boss=shock>=0||victory>0,aspect=innerWidth/innerHeight;
   blend+=((boss?1:0)-blend)*(1-Math.exp(-dt*4.6));
@@ -889,17 +898,27 @@ function makeWorld(T,pl,coins,enemies,targets){
   const focus=mix(T.MathUtils.lerp(cam+Math.min(3.15,2.38*aspect),p.x+3.4,forward),arena.x),depth=mix(lookZ*(.81+.19*forward),0),high=mix(lookY*.85+1.38-forward*.5,arena.y+1.85);
   const scale=Math.max(1,mix(1.12-.34*forward,1.08+.14*forward)/aspect);
   const easing=1-Math.exp(-dt*9);
-  camera.fov=T.MathUtils.lerp(camera.fov,mill.pull?52:43,easing);
+  camera.fov=T.MathUtils.lerp(camera.fov,mill.pull&&!settings.reduced?52:43,easing);
   for(let j=0;j<6;j++)eye[j]+=(offsets[view][j]-eye[j])*easing;
   const range=arenaDistance(aspect);
   scene.fog.density=mix(.019,Math.min(.012,.24/range));
   camera.aspect=aspect;
   camera.position.set(focus+mix(eye[0]*scale,arenaAxis.x*range),high+mix(eye[1]*scale,arenaAxis.y*range),depth+mix(eye[2]*scale,arenaAxis.z*range));
-  camera.lookAt(focus,high,depth);camera.updateProjectionMatrix();
+  aim.set(focus,high,depth)
+  if(victory&&!settings.reduced){
+   const u=Math.min(1,victory/1.6)
+   camera.position.lerp(aim,.22*u);aim.y+=1.5*u
+  }
+  camera.lookAt(aim);camera.updateProjectionMatrix()
+  blockers.length=0
+  if(!boss)for(const g of platforms)if(g.visible&&Math.abs(g.position.x-focus)<13){
+   g.updateMatrixWorld(true);blockers.push(g)
+  }
+  rig.update(camera,dt,aim,blockers,24)
   if(sky.image)scene.background=sky;let width=Math.min(.95,aspect/2.5*.84);sky.repeat.set(width,width*2.5/aspect);sky.offset.set((1-width)*T.MathUtils.clamp((cam+3)/(arena.x+6),0,1),.04);sky.updateMatrix();
   sun.position.set(focus-8,high+14,depth+6);sun.target.position.set(focus,high-1,depth);
-  if(renderer.shadowMap){renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap}
-  renderer.render(scene,camera)
+  
+  present(renderer,scene,camera)
  }
  }
 }
