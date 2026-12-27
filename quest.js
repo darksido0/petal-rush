@@ -29,11 +29,11 @@ function begin(d){
 }
 let mill;
 function rigMill(){
- mill={anchors:[],pull:null,shot:null,next:2.8,burst:null,hit:-1,parry:0,step:0,stop:0};
+ mill={hp:4,armor:3,duel:false,anchors:[],pull:null,shot:null,next:2.8,burst:null,hit:-1,parry:0,step:0,stop:0};
  if(!deep)return;
  const boat=pl[6];boat.boat=true;boat.origin=boat.x;
  for(const q of coins)if(q.a===boat)q.local=q.x-boat.x;
- for(const [from,to] of [[0,2],[4,5],[8,10],[11,13]]){
+ for(const [from,to] of [[0,2],[4,5],[8,10],[11,13],[15,17],[19,20],[22,24],[26,28]]){
   const a=pl[from],b=pl[to];
   mill.anchors.push({a,b,x:(a.x+b.x)/2,y:Math.max(a.h,b.h)+5.35,z:(a.z+b.z)/2,used:false})
  }
@@ -92,6 +92,10 @@ function millTick(dt){
 }
 function hitGuardian(){
  if(flash>0)return;
+ if(mill.duel&&--mill.armor===0){
+  mill.armor=3;mill.hp=4;respawn();flash=2;fx(220,55,.6);
+  message('Armor restored · Retry the duel',1.6);return
+ }
  flash=1.25;p.v=6;p.ground=null;p.vx=-3;data.coins=Math.max(0,data.coins-2);
  fx(170,45);message('Hit · −2 coins',.86)
 }
@@ -104,28 +108,35 @@ function fight(dt){
  shot.age+=dt;
  if(shot.back&&shot.age>=.48){
   mill.hit=t;data.coins+=5;shock=0;
-  spray(arena.x,arena.y+2,-5,0xffc446);fx(1200,130,.4);message('Guardian stunned · +5 coins',1.3)
+  if(mill.duel){
+   mill.hp--;flash=1.25;
+   if(!mill.hp){
+    mill.shot=null;victory=.01;data.coins+=25;clear();
+    spray(arena.x,arena.y+2,-5,0x42ffcb);message('Guardian freed!  +25 coins',1.6);fx(430,1460,1.1);return
+   }
+  }
+  spray(arena.x,arena.y+2,-5,0xffc446);fx(1200,130,.4);message(mill.duel?'Counterstrike · Shield up!':'Guardian stunned · +5 coins',.85)
  }else if(!shot.back&&shot.age>=1.48){
   spray(shot.x,arena.y+.2,shot.z,0xff6d31);
   if(Math.hypot(shot.x-p.x,shot.z-p.z)<1.58&&p.y<arena.y+1.12)hitGuardian()
  }else return;
- mill.shot=null;mill.next=2.9-.45*turns
+ mill.shot=null;mill.next=mill.duel?.55+.2*mill.hp:2.9-.45*turns
 }
 
 function level(d){
  if(d.act===2)loadRegions();zone=-1;
  victory=0;data=d;if(!d.practice)save({...d});deep=d.act===3;view=0;$('view').hidden=!deep;$('view').textContent=touch?'Camera':'Camera · C';t=0;checkpoint=0;cam=0;clear();shock=-1;flash=0;turns=0;modeTime=0;
- const heights=deep?[0,.5,1,1,1.6,2,1.3,1.8,2.2,2.8,2.2,2.8,3,3.6,3.6]:[0,.65,1.3,.75,1.15,2.05,1.5,1,1.7,2.45,1.7,2.3,2.9,2.2,1.6,2.5,3.1,2.5,3,3.75,3.2,4,4.45];
- const zs=[0,0,-1.6,-3,-3,-1.5,0,2,3,1.5,0,-1.6,-3,-1.5,0];
+ const heights=deep?[0,.5,1,1,1.6,2,1.3,1.8,2.2,2.8,2.2,2.8,3,3.6,3.6,3,2.5,1.7,1,1.6,2,2.7,3.2,2.4,1.8,2.2,2.9,3.4,4,4.4,4.4]:[0,.65,1.3,.75,1.15,2.05,1.5,1,1.7,2.45,1.7,2.3,2.9,2.2,1.6,2.5,3.1,2.5,3,3.75,3.2,4,4.45];
+ const zs=[0,0,-1.6,-3,-3,-1.5,0,2,3,1.5,0,-1.6,-3,-1.5,0,1,2.5,4,3,1.5,0,-1.5,-3,-4,-2.5,-1,1,2.5,3,1.5,0];
  pl=[];coins=[];enemies=[];
  heights.forEach((h,i)=>{
  const end=i===heights.length-1,w=!i?7:end?(deep?15:7):i%5===0?6:3.6+(i%3)*.48;
  let last=pl[i-1],x=i?last.x+(last.w+w)/2+1.45+i%3*.31:0;
- const a={i,x,w,h,y:h,z:deep?zs[i]:0,depth:end?12:4.7,lift:i>0&&i%4===3&&!end,flag:i%5===0&&!end};
+ const a={i,x,w,h,y:h,z:deep?zs[i]:0,depth:end?12:4.7,lift:i>0&&i%4===3&&!end&&!(deep&&i%5===0),flag:i%5===0&&!end};
  if(deep&&i===7){x+=3;a.x=x}
  pl.push(a);
  if(i&&!end)for(let j=-1;j<=1;j++)if(deep||![17,21].includes(i))coins.push({a,x:x+j*.91,z:a.z,y:1.05+(1-Math.abs(j))*.4});
- if((deep?[3,8,12]:[3,6,9,13,16,19]).includes(i))enemies.push({a,x,z:a.z});
+ if((deep?[3,8,12,16,18,21,24,27,29]:[3,6,9,13,16,19]).includes(i))enemies.push({a,x,z:a.z});
  });
  arena=pl.at(-1);targets=[[-3,-3],[3,2.8],[3,-2.8]].map(([dx,z])=>({x:arena.x+dx,z}));
  rigMill();
@@ -277,16 +288,22 @@ function tick(dt){
  if(data.practice)dialog(true);else level({...data,act:3});return}
  if(deep&&checkpoint===arena.i){
   modeTime+=dt;
-  if(shock<0){shock=0;message('Jump onto the gold seals. Leap over red waves!',3)}
-  fight(dt);
-  if(mill.hit<0||t-mill.hit>1.65)shock+=dt*(3.7+turns*.75);if(shock>15)shock=0;
+  if(shock<0){shock=0;if(!mill.duel)message('Jump onto the gold seals. Leap over red waves!',3)}
+  fight(dt);if(victory)return;
+  if(mill.hit<0||t-mill.hit>1.65)shock+=dt*(mill.duel?9-mill.hp*.7:3.7+turns*.75);if(shock>15)shock=0;
   const dist=Math.hypot(p.x-arena.x,p.z+5);
   if(flash<=0&&Math.abs(dist-shock)<.26&&p.y<arena.y+.45)hitGuardian();
+  if(mill.duel){
+   $('task').textContent='Guardian '+ '◆'.repeat(mill.hp)+' · You '+'♥'.repeat(mill.armor);
+   if(mill.shot&&!mill.shot.back&&mill.shot.age>=.74)message(touch?'DEFLECT NOW!':'F · DEFLECT NOW!',.08);
+   return
+  }
   for(let q of targets)if(!q.lit&&p.ground===arena&&Math.hypot(p.x-q.x,p.z-q.z)<1.22&&old>arena.y+.001){
    q.lit=true;turns++;spray(q.x,arena.y+.1,q.z,0x42ffcb);fx(330,1450,.48);message('Seal awakened!',1);
   }
   $('task').textContent='Jump onto gold seals · '+turns+'/3';
-  if(turns===3){mill.shot=null;victory=.01;message("Guardian freed!",1.5);fx(430,1460,1.1);clear()}
+  if(turns===3){mill.duel=true;mill.shot=null;mill.next=3;shock=0;mill.hit=t;flash=2;
+   message(touch?'Shield broken! Tap Deflect on gold':'Shield broken! Press F on gold',2.9);fx(140,960,.65)}
  }
 }
 function loop(now){
@@ -649,6 +666,7 @@ function makeWorld(T,pl,coins,enemies,targets){
  const dustGeo=new T.BufferGeometry();dustGeo.setAttribute('position',new T.Float32BufferAttribute(dustPos,3));
  const dust=new T.Points(dustGeo,new T.PointsMaterial({color:0xffe88d,size:.055,transparent:true,opacity:.74,depthWrite:false}));scene.add(dust);
  const hero=group(),legs=[],arms=[],face=group(hero,0,1.37,0);
+ const shield=new T.Mesh(new T.IcosahedronGeometry(1.32,1),new T.MeshBasicMaterial({color:0x57ffed,wireframe:true,transparent:true,opacity:.38,depthWrite:false}));scene.add(shield);
  const skin=0xffb482,hair=0x4b281c,cloth=0x008681,leather=0x613327;
  orb(hero,cloth,0,.795,0,.362,.434,.302);
  cyl(hero,leather,0,.668,0,.352,.115,.308);box(hero,gold,0,.67,.309,.13,.1,.04);
@@ -702,6 +720,12 @@ function makeWorld(T,pl,coins,enemies,targets){
   const wing=group(guard,j*1.73,.4,0);wings.push(wing);
   for(let f=0;f<4;f++){orb(wing,f%2?gold:oak,j*(1.4-f*.21),-.38*f,0,1.37-f*.122,.335,.44).rotation.z=j*.34}
   m(guard,new T.ConeGeometry(.53,1.28,8),gold,j*1.32,1.87,0).rotation.z=-j*.57;
+ }
+ const crown=group(guard,0,0,0);
+ for(let i=0;i<4;i++){
+  const a=(i-1.5)*.58;
+  const gem=m(crown,new T.OctahedronGeometry(.32),bright,Math.sin(a)*2.7,Math.cos(a)*2.7,.7);
+  gem.material=new T.MeshBasicMaterial({color:0xff6729})
  }
  const core=orb(guard,red,0,-.714,1.33,.4,.4,.246);ring(guard,gold,0,-.714,1.45,.444,.068);
  const seals=targets.map(q=>{let s=cyl(scene,bright,q.x,arena.y+.067,q.z,1.16,.125);ring(scene,ink,q.x,arena.y+.14,q.z,1.18,.06).rotation.x=1.57;return s});
@@ -816,16 +840,21 @@ function makeWorld(T,pl,coins,enemies,targets){
   hero.scale.set(1+crouch*.35,1-crouch,1+crouch*.35);
   lean+=((mill.pull?-.38:stride*.15+Math.min(.17,-p.v*.013))-lean)*(1-Math.exp(-dt*10));
   hero.rotation.set(lean,heading,0,'YXZ');
-  hero.visible=flash<=0||Math.sin(t*26)>0;
+  shield.visible=mill.duel&&flash>0&&mill.hit>0&&t-mill.hit<1.25;shield.position.set(p.x,p.y+.93,p.z);shield.rotation.y=t*2;
+  hero.visible=shield.visible||flash<=0||Math.sin(t*26)>0;
   face.rotation.z=.04*Math.sin(t*3);face.rotation.x=p.ground?0:-p.v*.016;
   for(let j=0;j<2;j++){legs[j].rotation.x=(j?1:-1)*swing*.94;arms[j].rotation.x=(j?-1:1)*swing*1.09;arms[j].rotation.z=(j?1:-1)*(p.ground?.16:.54)}
   if(mill.pull||mill.parry>0)arms[1].rotation.x=2.72;
   scarf.rotation.x=.14*Math.sin(t*9)-.53*(1-stride);tail.rotation.x=.31*Math.sin(t*9-1);
   const below=pl.find(a=>onDeck(a,p.x,p.z));shade.visible=!!below;
   if(below){shade.position.set(p.x,below.y+.04,p.z);shade.material.opacity=.51/(1+Math.max(0,p.y-below.y))}
+  crown.visible=!!mill.duel&&!victory;
+  crown.children.forEach((g,i)=>{g.visible=i<mill.hp;g.rotation.y=t*3});
+  guard.scale.setScalar(mill.duel&&!victory?1.14+.03*Math.sin(t*7):1);
   guard.visible=Math.abs(arena.x-cam)<vis;guard.position.y=arena.y+2.7+victory*1.9+.31*Math.sin(t*2);guard.rotation.y=2*Math.PI*Math.min(1,victory/1.4);
   guard.rotation.z=mill.hit>0&&t-mill.hit<1.65?.21*Math.sin(12*(t-mill.hit)):0;
-  wings.forEach((g,i)=>g.rotation.z=(i?1:-1)*.38*Math.sin(t*4));core.material=material(victory?green:red);
+  wings.forEach((g,i)=>g.rotation.z=(i?1:-1)*.38*Math.sin(t*(mill.duel?8:4)));core.material=material(victory?green:red);
+  seals.forEach(s=>s.visible=!mill.duel);
   seals.forEach((s,i)=>s.material=material(targets[i].lit?green:bright));wave.visible=shock>0;wave.scale.setScalar(Math.max(shock,.01));
   lookY+=(Math.max(-.2,p.y)-lookY)*(1-Math.exp(-dt*(p.ground?8:3.4)));lookZ+=(p.z-lookZ)*(1-Math.exp(-dt*6));
   const focus=mix(T.MathUtils.lerp(cam+Math.min(3.15,2.38*aspect),p.x+3.4,forward),arena.x),depth=mix(lookZ*(.81+.19*forward),0),high=mix(lookY*.85+1.38-forward*.5,arena.y+.5);
