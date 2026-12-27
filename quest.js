@@ -11,6 +11,9 @@ const angles=['Side','Three-quarter','Overhead','Forward'];
 let view=0;
 function cycleCamera(){
  if(!running||!deep||paused||victory)return;
+ if(checkpoint===arena.i){
+  view=(view+1)%3;message(['Front','Angled','Overhead'][view]+' view',.75);return
+ }
  view=(view+1)%angles.length;
  message(view===3?(touch?'Forward · ▲ to advance':'Forward · W / ↑ to advance · A / D to steer'):angles[view]+' view',view===3?2.4:1.1);
 }
@@ -125,6 +128,7 @@ function fight(dt){
 
 function level(d){
  if(d.act===2)loadRegions();zone=-1;
+ $('info').style.cssText='';
  victory=0;data=d;if(!d.practice)save({...d});deep=d.act===3;view=0;$('view').hidden=!deep;$('view').textContent=touch?'Camera':'Camera · C';t=0;checkpoint=0;cam=0;clear();shock=-1;flash=0;turns=0;modeTime=0;
  const heights=deep?[0,.5,1,1,1.6,2,1.3,1.8,2.2,2.8,2.2,2.8,3,3.6,3.6,3,2.5,1.7,1,1.6,2,2.7,3.2,2.4,1.8,2.2,2.9,3.4,4,4.4,4.4]:[0,.65,1.3,.75,1.15,2.05,1.5,1,1.7,2.45,1.7,2.3,2.9,2.2,1.6,2.5,3.1,2.5,3,3.75,3.2,4,4.45];
  const zs=[0,0,-1.6,-3,-3,-1.5,0,2,3,1.5,0,-1.6,-3,-1.5,0,1,2.5,4,3,1.5,0,-1.5,-3,-4,-2.5,-1,1,2.5,3,1.5,0];
@@ -262,7 +266,12 @@ function tick(dt){
   }
   p.ground=a;p.y=floor;p.v=0;glide=false;
   if(smashing){impact(a);smashing=false}
-  if((a.flag||deep&&a===arena)&&checkpoint<a.i){checkpoint=a.i;fx(640,1250,.4);message('Checkpoint saved',1.4)}
+  if((a.flag||deep&&a===arena)&&checkpoint<a.i){checkpoint=a.i;
+   if(deep&&a===arena){
+    view=0;
+    $('info').style.cssText='top:auto;bottom:clamp(3%,calc(35vh - 32vw),24%);padding:6px 10px;font-size:clamp(11px,1.7vw,16px);max-width:40%;pointer-events:none';
+   }
+   fx(640,1250,.4);message('Checkpoint saved',1.4)}
   break
  }
  if(!deep&&smashing){
@@ -813,7 +822,27 @@ function makeWorld(T,pl,coins,enemies,targets){
  }
  let heading=1.2,lean=0;
 
- const offsets=[[-.8,4.65,10.25,-.8,16,13],[-7.2,7.7,9.6,-10,18,12],[0,14.8,4.8,0,22,5],[-11,6.1,0,-17,16,0]];
+ // Travel offsets and unit directions from the arena to the camera.
+ const offsets=[[-.8,4.65,10.25,0,.49,.872],[-7.2,7.7,9.6,-.35,.59,.73],[0,14.8,4.8,0,.89,.456],[-11,6.1,0,0,.49,.872]];
+ const arenaAxis=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),corner=new T.Vector3();
+ function arenaDistance(aspect){
+  arenaAxis.set(eye[3],eye[4],eye[5]).normalize();
+  right.set(arenaAxis.z,0,-arenaAxis.x).normalize();up.crossVectors(arenaAxis,right);
+  const tan=Math.tan(camera.fov*Math.PI/360);
+  let distance=0;
+  // Fit the near corners, jumping player, crown and projectile arc inside the HUD.
+  function include(x,y,z){
+   corner.set(x,y-1.85,z);
+   const vertical=corner.dot(up);
+   const safe=vertical>0?(innerHeight<510?.63:.78):.81;
+   distance=Math.max(distance,corner.dot(arenaAxis)+Math.max(Math.abs(corner.dot(right))/(aspect*.925),Math.abs(vertical)/safe)/tan);
+  }
+  for(const x of [-7.6,7.6])for(const z of [-6,6]){
+   include(x,0,z);include(x,4.8,z)
+  }
+  for(const x of [-4.7,4.7])include(x,6.5,-5);
+  return distance
+ }
  const eye=offsets[0].slice();
  let forward=0,last=-1,blend=0,lookY=0,lookZ=0;
  return {
@@ -857,12 +886,15 @@ function makeWorld(T,pl,coins,enemies,targets){
   seals.forEach(s=>s.visible=!mill.duel);
   seals.forEach((s,i)=>s.material=material(targets[i].lit?green:bright));wave.visible=shock>0;wave.scale.setScalar(Math.max(shock,.01));
   lookY+=(Math.max(-.2,p.y)-lookY)*(1-Math.exp(-dt*(p.ground?8:3.4)));lookZ+=(p.z-lookZ)*(1-Math.exp(-dt*6));
-  const focus=mix(T.MathUtils.lerp(cam+Math.min(3.15,2.38*aspect),p.x+3.4,forward),arena.x),depth=mix(lookZ*(.81+.19*forward),0),high=mix(lookY*.85+1.38-forward*.5,arena.y+.5);
+  const focus=mix(T.MathUtils.lerp(cam+Math.min(3.15,2.38*aspect),p.x+3.4,forward),arena.x),depth=mix(lookZ*(.81+.19*forward),0),high=mix(lookY*.85+1.38-forward*.5,arena.y+1.85);
   const scale=Math.max(1,mix(1.12-.34*forward,1.08+.14*forward)/aspect);
   const easing=1-Math.exp(-dt*9);
   camera.fov=T.MathUtils.lerp(camera.fov,mill.pull?52:43,easing);
   for(let j=0;j<6;j++)eye[j]+=(offsets[view][j]-eye[j])*easing;
-  camera.aspect=aspect;camera.position.set(focus+mix(eye[0],eye[3])*scale,high+mix(eye[1],eye[4])*scale,depth+mix(eye[2],eye[5])*scale);
+  const range=arenaDistance(aspect);
+  scene.fog.density=mix(.019,Math.min(.012,.24/range));
+  camera.aspect=aspect;
+  camera.position.set(focus+mix(eye[0]*scale,arenaAxis.x*range),high+mix(eye[1]*scale,arenaAxis.y*range),depth+mix(eye[2]*scale,arenaAxis.z*range));
   camera.lookAt(focus,high,depth);camera.updateProjectionMatrix();
   if(sky.image)scene.background=sky;let width=Math.min(.95,aspect/2.5*.84);sky.repeat.set(width,width*2.5/aspect);sky.offset.set((1-width)*T.MathUtils.clamp((cam+3)/(arena.x+6),0,1),.04);sky.updateMatrix();
   sun.position.set(focus-8,high+14,depth+6);sun.target.position.set(focus,high-1,depth);
