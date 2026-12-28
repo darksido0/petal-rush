@@ -281,7 +281,7 @@ let saved;
 try{saved=JSON.parse(localStorage.getItem('petal-story'));if(![2,3].includes(saved?.act))saved=null}catch{}
 function saveStory(data){
  saved=data;$('continue').hidden=!data;
- if(data)$('continue').textContent='Continue · '+(data.act===2?'II   Windmill Valley':'III   Sky Citadel');
+ if(data)$('continue').textContent='Continue · '+(data.act===2?'II   '+({2:'Coral Sound',3:'Sunset Cliffs'}[data.stage]||'Windmill Valley'):'III   Sky Citadel');
  try{if(data)localStorage.setItem('petal-story',JSON.stringify(data));else localStorage.removeItem('petal-story')}catch{}
 }
 saveStory(saved);

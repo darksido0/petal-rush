@@ -28,7 +28,7 @@ const touch=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints
 function message(s,delay=2){$('info').textContent=s;notice=delay;$('info').hidden=false}
 function clear(){for(let key in keys)keys[key]=false;buffer=0}
 function press(key){if(key==="hook"){hook();return}if(!paused&&!keys[key]&&key==='jump')buffer=.16;
- if(!paused&&!deep&&key==='down'&&!p.ground&&!smashing){
+ if(!paused&&!deep&&!water&&key==='down'&&!p.ground&&!smashing){
   smashing=true;p.v=-18;p.vx*=.28;buffer=grace=0;fx(400,110,.18)
  }keys[key]=true}
 function begin(d){
@@ -131,14 +131,46 @@ function fight(dt){
  mill.shot=null;mill.next=mill.duel?.55+.2*mill.hp:2.9-.45*turns
 }
 
+// Only the 2D journey uses stage numbers. Legacy Act II saves start at the valley.
+const stages=[
+ {name:'Windmill Valley',heights:[0,.65,1.3,.75,1.15,2.05,1.5,1,1.7,2.45,1.7,2.3,2.9,2.2,1.6,2.5,3.1,2.5,3,3.75,3.2,4,4.45],foes:[3,6,9,13,16,19]},
+ {name:'Coral Sound',water:true,heights:[0,-1,1,2,0,-1,1,2,0,-1,1,2,1,-1,0,2,1,3,4],foes:[2,4,7,9,12,14,16],
+  help:'Hold Jump or Space to swim up. Use S or Dive to descend. Collect blue air bubbles and avoid the spiny urchins. Swim up through the last gate.'},
+ {name:'Sunset Cliffs',heights:[0,.7,1.6,.9,1.7,2.4,1.5,.6,1.4,2.3,1.7,2.4,3.2,2.4,1.5,2.2,3,3.6,2.8,3.5],foes:[2,6,9,13,16,18],
+  help:'Run and jump between the cliffs. Hold Jump to glide. Bounce on the sentries and ride the lifts to the last gate.'}
+]
+const lung=16
+let stage,water=false,air=0,vents=[],flow=0
+function waterTick(dt){
+ air-=dt
+ if(air<=0){fall();message('Out of air · Tank refilled',1.5);return false}
+ for(const v of vents)if(Math.hypot(p.x-v.x,p.y+.8-v.y)<1.32){
+  if(air<lung-1){burst2(v.x,v.y,'#99ffff');fx(390,1120,.32);message('Air restored',.8)}
+  air=lung
+ }
+ const stream=pl.find(a=>a.current&&Math.abs(p.x-a.x)<3)
+ flow=stream?.current||0
+ const label='O₂ '+Math.ceil(air)+'s  ·  '+(p.x>arena.x-6?'Swim up ↑':air<5?'Find air!':flow?'Current '+(flow>0?'→':'←'):'Find the surface')
+ if($('task').textContent!==label)$('task').textContent=label
+ return true
+}
+function advanceTrail(){
+ if(stage===stages[0]){if(stars===6)data.coins+=20;data.stars=stars}
+ const next=stages.indexOf(stage)+1
+ if(next<stages.length){level({...data,stage:next+1});return}
+ if(data.practice)dialog(true)
+ else{const result={...data,act:3};delete result.stage;level(result)}
+}
 let initial,simulate=fixedClock(120)
 $('restartAct').onclick=()=>begin({...initial})
 function level(d){
+ stage=d.act===2?(stages[d.stage-1]||stages[0]):null
+ water=!!stage?.water;vents=[];flow=air=0
  initial={...d};simulate=fixedClock(120)
  if(d.act===2)loadRegions();zone=-1;
  $('info').style.cssText='';
  victory=0;data=d;if(!d.practice)save({...d});deep=d.act===3;view=0;$('view').hidden=!deep;$('view').textContent=touch?'Camera':'Camera · C';t=0;checkpoint=0;cam=0;clear();shock=-1;flash=0;turns=0;modeTime=0;
- const heights=deep?[0,.5,1,1,1.6,2,1.3,1.8,2.2,2.8,2.2,2.8,3,3.6,3.6,3,2.5,1.7,1,1.6,2,2.7,3.2,2.4,1.8,2.2,2.9,3.4,4,4.4,4.4]:[0,.65,1.3,.75,1.15,2.05,1.5,1,1.7,2.45,1.7,2.3,2.9,2.2,1.6,2.5,3.1,2.5,3,3.75,3.2,4,4.45];
+ const heights=deep?[0,.5,1,1,1.6,2,1.3,1.8,2.2,2.8,2.2,2.8,3,3.6,3.6,3,2.5,1.7,1,1.6,2,2.7,3.2,2.4,1.8,2.2,2.9,3.4,4,4.4,4.4]:stage.heights;
  const zs=[0,0,-1.6,-3,-3,-1.5,0,2,3,1.5,0,-1.6,-3,-1.5,0,1,2.5,4,3,1.5,0,-1.5,-3,-4,-2.5,-1,1,2.5,3,1.5,0];
  pl=[];coins=[];enemies=[];
  heights.forEach((h,i)=>{
@@ -146,25 +178,33 @@ function level(d){
  let last=pl[i-1],x=i?last.x+(last.w+w)/2+1.45+i%3*.31:0;
  const a={i,x,w,h,y:h,z:deep?zs[i]:0,depth:end?12:4.7,lift:i>0&&i%4===3&&!end&&!(deep&&i%5===0),flag:i%5===0&&!end};
  if(deep&&i===7){x+=3;a.x=x}
+ if(water){
+  a.lift=false
+  if([3,8,13,17].includes(i))vents.push({x,y:h+2.2})
+  if([4,6,10,14,16].includes(i))a.current=i%4===2?-1.65:1.75
+ }
  pl.push(a);
- if(i&&!end)for(let j=-1;j<=1;j++)if(deep||![17,21].includes(i))coins.push({a,x:x+j*.91,z:a.z,y:1.05+(1-Math.abs(j))*.4});
- if((deep?[3,8,12,16,18,21,24,27,29]:[3,6,9,13,16,19]).includes(i))enemies.push({a,x,z:a.z});
+ if(i&&!end)for(let j=-1;j<=1;j++)if(stage!==stages[0]||![17,21].includes(i))coins.push({a,x:x+j*.91,z:a.z,y:1.05+(1-Math.abs(j))*.4});
+ if((deep?[3,8,12,16,18,21,24,27,29]:stage.foes).includes(i))enemies.push({a,x,z:a.z});
  });
  arena=pl.at(-1);targets=[[-3,-3],[3,2.8],[3,-2.8]].map(([dx,z])=>({x:arena.x+dx,z}));
  rigMill();
  if(deep&&!world)world=makeWorld(T,pl,coins,enemies,targets);
  if(deep)world.reset(coins,enemies,targets);
- startTrail();respawn();canvas.hidden=deep;root.classList.toggle('valley',!deep);$('chapter').textContent=deep?'III  ·  Sky Citadel':'II  ·  Windmill Valley';
+ startTrail();respawn();canvas.hidden=deep;root.classList.toggle('valley',!deep);$('chapter').textContent=deep?'III  ·  Sky Citadel':'II  ·  '+stage.name;
  $('task').textContent=deep?'Follow the coins to the guardian':'Reach the sun gate';if(!deep)updateGoal();
  $('pad').hidden=!touch;for(let b of $('pad').querySelectorAll('button'))b.hidden=!deep&&['up','hook'].includes(b.dataset.m);
- const down=$('pad').querySelector('[data-m=down]');down.textContent=deep?'▼':'Slam';down.style.fontSize=deep?'21px':'14px';
- message(deep?(touch?'Use ▲ and ▼ to move in depth':'W/S for depth · A/D to move · Space to jump'):(d.practice?'':d.rank+' in the race!  ')+(touch?'Hold Jump to glide':'A/D to run · Hold Space to glide'),4);
+ const down=$('pad').querySelector('[data-m=down]');$('jump').textContent=water?'Swim':'Jump';$('restartAct').textContent=deep?'Restart act':'Restart level'
+ down.textContent=deep?'▼':water?'Dive':'Slam';down.style.fontSize=deep?'21px':'14px';
+ if(water)message(touch?'Hold Swim to rise · Dive to sink · Collect air':'Hold Space to rise · S to dive · Collect blue air bubbles',3)
+ else if(stage===stages[2])message('Back on land · Jump and hold to glide',2.5)
+ else message(deep?(touch?'Use ▲ and ▼ to move in depth':'W/S for depth · A/D to move · Space to jump'):(d.practice?'':d.rank+' in the race!  ')+(touch?'Hold Jump to glide':'A/D to run · Hold Space to glide'),4);
  fx(330,990,.55);
 }
 let features=[],sparks=[],smashing=false,stars=0,glide=false;
 function startTrail(){
  stars=0;features=[];sparks=[];smashing=glide=false;
- if(deep)return;
+ if(stage!==stages[0])return;
  for(const i of [1,4,8,12,17,21]){
   const a=pl[i],next=pl[i+1],type=i<8?'flower':i<15?'switch':'ice';
   const x=a.x+.28,edge=a.x+a.w/2,gap=next.x-next.w/2-edge;
@@ -173,6 +213,7 @@ function startTrail(){
  }
 }
 function updateGoal(){
+ if(stage!==stages[0]){$('task').textContent=water?'O₂ 16s · Find the surface':'Reach the cliff gate';return}
  $('task').textContent='★ '+stars+'/6  ·  '+(stars===6?'Sun gate bonus ready':'Reach the sun gate')
 }
 function burst2(x,y,color,n=14){
@@ -212,6 +253,7 @@ function floorAt(a,x){
  return a.y+(a.slope||0)*clamp(x-a.x,-a.w/2,a.w/2)
 }
 function respawn(){
+ if(water){air=lung;flow=0}
  if(deep){mill.shot=mill.pull=null;mill.next=2.8;mill.hit=-1;mill.step=0}
  smashing=glide=false;
  const a=pl[checkpoint];p={x:a.x-1,z:a.z,y:a.y,v:0,vx:0,vz:0,face:1,ground:a,walk:0};grace=.13;buffer=0;flash=0;shock=-1;cam=p.x;
@@ -221,7 +263,7 @@ function dialog(end=false){
  clear();paused=true;done=end;$('dialog').hidden=false;$('pad').hidden=true;$('info').hidden=true;
  $('tag').textContent=end?(data.practice?'PRACTICE COMPLETE':'ALL THREE ACTS COMPLETE'):$('chapter').textContent;
  $('heading').textContent=end?(!deep?'Gate reached!':'Sky restored!'):'Paused';
- $('details').textContent=end?(data.practice?'':data.rank+' in the race · '+data.time+' · ')+data.coins+' coins collected'+(data.stars!=null?' · '+data.stars+'/6 stars':''):deep?'Swing from turquoise hooks with F or Hook. Ride the ferry, then jump on three gold seals. Dodge the guardian’s shots or deflect them when the target turns gold.':'Hold jump to glide. Jump from flowers for extra height. Press S or ↓ in midair to slam switches and ice. All six stars earn 20 bonus coins at the gate.';
+ $('details').textContent=end?(data.practice?'':data.rank+' in the race · '+data.time+' · ')+data.coins+' coins collected'+(data.stars!=null?' · '+data.stars+'/6 stars':''):deep?'Swing from turquoise hooks with F or Hook. Ride the ferry, then jump on three gold seals. Dodge the guardian’s shots or deflect them when the target turns gold.':stage.help||'Hold jump to glide. Jump from flowers for extra height. Press S or ↓ in midair to slam switches and ice. All six stars earn 20 bonus coins at the gate.';
  $('keep').textContent=end?'Play again':'Resume';if(end){if(!data.practice)save(null);fx(420,1550,.88)}
 }
 function leave(){if(renderer.shadowMap)renderer.shadowMap.enabled=false;running=false;root.hidden=true;document.body.classList.remove('journey');home()}
@@ -243,15 +285,21 @@ for(let b of $('pad').querySelectorAll('button')){
 function tick(dt){
  t+=dt;if(victory>0){victory+=dt;shock=-2;if(victory>1.65)dialog(true);return}notice-=dt;flash=Math.max(0,flash-dt);if(notice<=0)$('info').hidden=true;
  for(let a of pl)if(a.lift)a.y=a.h+.58*Math.sin(t*2+a.i);
+ if(water&&!waterTick(dt))return;
  if(deep&&millTick(dt)){cam+=(p.x-cam)*(1-Math.exp(-dt*9));return}
  let dx=+!!keys.right-!!keys.left,dz=deep?+!!keys.down-!!keys.up:0,rate=7.5/Math.max(1,Math.hypot(dx,dz));
  if(deep&&view===3)[dx,dz]=[-dz,dx];
  if(dx)p.face=dx;
  if(smashing)dx=0;
- const s=1-Math.exp(-dt*(p.ground?27:17));p.vx+=(dx*rate-p.vx)*s;p.vz+=(dz*rate-p.vz)*s;
+ const s=1-Math.exp(-dt*(water?4.2:p.ground?27:17));p.vx+=(dx*(water?5.5:rate)+flow-p.vx)*s;p.vz+=(dz*rate-p.vz)*s;
  if(p.ground){p.y=floorAt(p.ground,p.x);grace=.12}else grace-=dt;
  if(!deep)animateTrail(dt);
- if(buffer>0&&grace>0){
+ if(water){
+  // Linear drag with a small downward force and swim thrust.
+  const thrust=keys.down?-15:keys.jump||keys.up?25.4:0
+  p.v+=((thrust-5)/4-p.v)*(1-Math.exp(-dt*4))
+  if(buffer>0){fx(250,510,.13);buffer=0}
+ }else if(buffer>0&&grace>0){
  const flower=!deep&&features.find(f=>f.type==='flower'&&f.a===p.ground&&Math.abs(p.x-f.x)<.94);
  if(flower){flower.stamp=t;burst2(flower.x,p.y+.25,'#ff86ad');fx(480,1200,.4)}
  p.v=flower?15.7:11.4;p.ground=null;grace=0;buffer=0;fx(270,680,.16)}
@@ -259,9 +307,17 @@ function tick(dt){
  p.x=clamp(p.x+p.vx*dt,-3,arena.x+arena.w/2-.2);p.z+=p.vz*dt;
  p.walk+=Math.hypot(p.vx,p.vz)*dt*1.65;
  if(deep&&p.ground&&p.walk-mill.step>Math.PI){mill.step=p.walk;fx(p.ground.boat||p.ground.flag?98:207,54,.072,.024,'triangle')}
- const prior=p.ground,old=p.y;p.v-=26*dt;
- glide=!deep&&!smashing&&keys.jump&&p.v< -4.9&&!p.ground;
+ const prior=p.ground,old=p.y;
+ if(!water)p.v-=26*dt;
+ glide=!water&&!deep&&!smashing&&keys.jump&&p.v< -4.9&&!p.ground;
  if(glide)p.v=-4.9;p.y+=p.v*dt;p.ground=null;
+ if(water){
+  if(p.y>5.6){p.y=5.6;p.v=0}
+  if(p.y< -2){p.y=-2;p.v=0}
+  for(const a of pl)if(a.flag&&a.i>checkpoint&&p.x>=a.x){
+   checkpoint=a.i;fx(560,950,.23);message('Reef checkpoint',1)
+  }
+ }
  const decks=deep?pl:pl.concat(features.filter(f=>f.type==='switch'&&f.raised>=.99).map(f=>f.bridge));
  for(let a of decks){
   if(p.v>0||(deep?!onDeck(a,p.x,p.z):Math.abs(p.x-a.x)>a.w/2+(a.slope?0:.12)))continue;
@@ -292,6 +348,11 @@ function tick(dt){
   q.got=true;data.coins++;fx(800,1260)
  }
  for(let e of enemies){
+  if(water){
+   e.y=e.a.y+1.55+.86*Math.sin(t*1.9+e.a.i)
+   if(Math.hypot(p.x-e.x,p.y+.82-e.y)<1.03){fall();message('Urchin sting · Back at the flag',1);return}
+   continue
+  }
   const crossing=!deep&&features.some(f=>f.active&&f.type==='switch'&&f.next===e.a);
   e.x=e.a.x+(crossing?.64:0)+Math.sin(t*2+e.a.i)*(crossing?.48:1.1);
   if(e.dead||Math.hypot(p.x-e.x,p.z-e.z)>.78||p.y>e.a.y+1.02||p.y<e.a.y-.25)continue;
@@ -301,8 +362,7 @@ function tick(dt){
   f.hint=true;message(f.type==='flower'?'Jump from the flower to reach the star':(touch?'Tap Slam':'Press S or ↓')+' in midair over the '+(f.type==='ice'?'ice':'switch'),2)
  }
  cam+=(p.x-cam)*(1-Math.exp(-dt*7));
- if(!deep&&p.x>=arena.x&&p.ground===arena){if(stars===6)data.coins+=20;data.stars=stars;
- if(data.practice)dialog(true);else level({...data,act:3});return}
+ if(!deep&&p.x>=arena.x&&(water?p.y>=arena.y:p.ground===arena)){advanceTrail();return}
  if(deep&&checkpoint===arena.i){
   modeTime+=dt;
   if(shock<0){shock=0;if(!mill.duel)message('Jump onto the gold seals. Leap over red waves!',3)}
@@ -327,7 +387,7 @@ function loop(now){
  if(!running)return;
  let dt=Math.max(0,Math.min(.08,(now-prev)/1000));prev=now;
  if(!paused){
-  simulate(dt,h=>{tick(h);return !paused})
+  simulate(dt,h=>{const before=data;tick(h);return !paused&&before===data})
   $('bank').textContent='●  '+data.coins;
   if(deep)world.draw(renderer,p,t,cam,shock,flash,pl,victory,view,mill);else paint();
  }
@@ -339,9 +399,9 @@ function paint(){
  c.setTransform(d,0,0,d,0,0);c.fillStyle='#92cfee';c.fillRect(0,0,w,h);
  const first=(pl[7].x+pl[8].x)/2,last=(pl[14].x+pl[15].x)/2;
  function fade(at){const f=clamp((cam-at+5)/10,0,1);return f*f*(3-2*f)}
- const desert=fade(first),ice=fade(last),sand=desert-ice;
+ const original=stage===stages[0],desert=original?fade(first):0,ice=original?fade(last):0,sand=desert-ice;
  const current=cam<first?0:cam<last?1:2;
- if(zone!==current){zone=current;$('chapter').textContent='II  ·  '+regions[zone]}
+ if(original&&zone!==current){zone=current;$('chapter').textContent='II  ·  '+regions[zone]}
  function landscape(index,start,end,opacity){
   const image=landscapes[index];if(!image.naturalWidth||!opacity)return;
   const k=Math.max(w/image.naturalWidth*1.16,h/image.naturalHeight);
@@ -350,10 +410,10 @@ function paint(){
   c.drawImage(image,(w-k*image.naturalWidth)*progress,(h-k*image.naturalHeight)*.44,k*image.naturalWidth,k*image.naturalHeight);
   c.globalAlpha=1;
  }
- if(desert<1||!landscapes[1].naturalWidth)landscape(0,-4,first+6,1);
+ if(!water&&(desert<1||!landscapes[1].naturalWidth))landscape(0,-4,original?first+6:arena.x,1);
  if(ice<1||!landscapes[2].naturalWidth)landscape(1,first-6,last+6,desert);
  landscape(2,last-6,arena.x,ice);
- const u=Math.min(h/11.8,w/12),scroll=cam-w/u*.31,baseline=h*.62+u*(p.y-Math.max(0,p.v)*.02)*.48+u*(p.ground?p.y:p.y-1)*.22;
+ const u=Math.min(h/11.8,w/12),scroll=cam-w/u*.31,baseline=water?h*.5+u*2.3:h*.62+u*(p.y-Math.max(0,p.v)*.02)*.48+u*(p.ground?p.y:p.y-1)*.22;
  c.translate(-scroll*u,baseline);c.scale(u,u);
  function oval(x,y,a,b,col,angle=0){c.fillStyle=col;c.beginPath();c.ellipse(x,y,a,b,angle,0,6.284);c.fill()}
  function line(x,y,X,Y,width,color){c.strokeStyle=color;c.lineWidth=width;c.lineCap='round';c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke()}
@@ -411,6 +471,72 @@ function paint(){
   }
   c.globalAlpha=1
  }
+ // Paint in world units so effects track the same camera as collision objects.
+ const top=-baseline/u,W=w/u,H=h/u
+ if(water){
+  const sea=c.createLinearGradient(0,top,0,top+H)
+  sea.addColorStop(0,'#99ffec');sea.addColorStop(.25,'#18b6c4');sea.addColorStop(.64,'#086090');sea.addColorStop(1,'#102345')
+  rect(scroll,top,W,H,sea)
+  for(let i=0;i<12;i++){
+   const x=scroll+((i*5.37-scroll*.11)%(W+9)+W+9)%(W+9)-2+.45*Math.sin(t*.5+i)
+   poly([[x,top],[x+.65,top],[x-2,top+H],[x-6,top+H]],'#cdffed12')
+  }
+  for(let j=0;j<2;j++)for(let i=0;i<36;i++){
+   const x=scroll+((i*2.51-scroll*(.25+.22*j))%(W+6)+W+6)%(W+6)-3
+   oval(x,top+H+1,1.8,1.8+H*(.24-.12*j)*(.7+.5*Math.sin(i*33)),j?'#0e284c':'#123d6590')
+  }
+  for(let i=0;i<55;i++){
+   const x=scroll+(i*7.87+t*.19+Math.sin(i+t)*.12)%W,y=top+H-(i*3.12+t*(.42+i%4*.16))%H
+   oval(x,y,.05,.055,'#b6fbff70');oval(x,y,.034,.035,'#03789180')
+  }
+  for(let i=0;i<10;i++){
+   const x=scroll+(t*1.17+i*.92)%(W+3)-1,y=top+H*.34+.74*Math.sin(i*7+t)
+   oval(x,y,.34,.12,'#03486d85');poly([[x-.25,y],[x-.48,y-.17],[x-.48,y+.16]],'#03486d85')
+  }
+  for(const v of vents){
+   const y=-v.y,r=.64+.05*Math.sin(t*4)
+   c.shadowColor='#49fcff';c.shadowBlur=16
+   oval(v.x,y,r,r,'#a5ffff');c.shadowBlur=0;oval(v.x,y,r-.06,r-.06,'#1185bf')
+   oval(v.x-.25,y-.32,.17,.075,'#eeffff',-.48)
+   c.save();c.fillStyle='white';c.font='bold .46px Arial';c.textAlign='center';c.fillText('O₂',v.x,y+.17);c.restore()
+   for(let j=0;j<5;j++)oval(v.x+.19*Math.cos(t*2+j),y+2-(t+j*.4)%2,.074,.074,'#beffff88')
+  }
+ }else if(!original){
+  const sunset=c.createLinearGradient(0,top,0,top+H)
+  sunset.addColorStop(0,'#733e9aa8');sunset.addColorStop(.43,'#ffaf5785');sunset.addColorStop(1,'#8b386d91')
+  rect(scroll,top,W,H,sunset)
+  c.shadowColor='#ffd873';c.shadowBlur=45;oval(scroll+W*.78,top+H*.3,1.22,1.22,'#fff3bc');c.shadowBlur=0
+  for(let i=Math.floor(scroll*.42/9)-1;i*9-scroll*.42<W+3;i++){
+   const x=scroll+i*9-scroll*.42,y=top+H*(.46+.08*Math.sin(i*12))
+   const shade='#593456ab'
+   poly([[x-.18,y],[x+.18,y],[x+.52,top+H],[x-.52,top+H]],shade)
+   for(let j=0;j<4;j++){
+    const a=j*1.571+t*.48+i
+    line(x,y,x+1.78*Math.cos(a),y+1.78*Math.sin(a),.075,shade)
+    line(x+.78*Math.cos(a),y+.78*Math.sin(a),x+1.7*Math.cos(a),y+1.7*Math.sin(a),.21,'#824451ca')
+   }
+   oval(x,y,.18,.18,'#ffd594')
+  }
+ }
+ function reef(a,x,b,y){
+  const rock=c.createLinearGradient(0,y,0,y+3)
+  rock.addColorStop(0,'#216675');rock.addColorStop(1,'#132549')
+  poly([[x,y],[b,y],[b-.28,y+1],[b-.76,y+1.55],[a.x,y+2.2],[x+.32,y+1.5]],rock)
+  line(x+.1,y+.1,b-.1,y+.1,.27,'#39bdab');line(x,y,b,y,.09,'#acffe2')
+  for(let j=0;j<8;j++){
+   const X=x+.27+j*(a.w-.54)/7,s=Math.sin(a.x+j*2)
+   oval(X,y+.55+.18*s,.16,.23,'#153c5a')
+   if(j%3===0){
+    const col=j?'#ff9375':'#ff6388'
+    for(let k=-1;k<2;k++)line(X,y,X+k*.18,y-.42-.19*s+.08*k*k,.087,col)
+   }else line(X,y,X+.11*Math.sin(t+j),y-.19-.1*s,.08,'#45ded0')
+  }
+  if(a.current)for(let j=0;j<5;j++){
+   const dir=Math.sign(a.current),x=a.x+dir*((t+j*.8)%4-2),y=-a.y-2.6
+   for(let k of [-1,1])line(x,y,x-.26*dir,y+k*.19,.073,'#bafcffb8')
+  }
+ }
+
  if(ice>0)snowfall(185,false);
  if(sand>0){
   c.globalAlpha=.45*sand;
@@ -423,8 +549,9 @@ function paint(){
  for(let a of pl){
   if(a.x<scroll-5||a.x>scroll+w/u+5)continue;
   let x=a.x-a.w/2,y=-a.y,b=x+a.w;
-  if(a.i>=15)snowfield(a,x,b,y);
-  else if(a.i>=8)ruin(a,x,b,y);
+  if(water)reef(a,x,b,y);
+  else if(original&&a.i>=15)snowfield(a,x,b,y);
+  else if(a.i>=8&&(original||a.i%3===1))ruin(a,x,b,y);
   else {
   const g=c.createLinearGradient(0,y,0,y+3);g.addColorStop(0,'#a97b4c');g.addColorStop(1,'#3b3947');
   poly([[x,y],[b,y],[b-.18,y+1.05],[b-.75,y+1.58],[a.x+.35,y+2.5],[x+.7,y+1.75],[x+.12,y+.9]],g);
@@ -443,7 +570,14 @@ function paint(){
   if(a.flag){
    line(x+.7,y,x+.7,y-2,.07,'#623d33');poly([[x+.7,y-2],[x+1.73,y-1.75+.1*Math.sin(t*5)],[x+.7,y-1.41]],checkpoint>=a.i?'#16aaa0':'#f86063')
   }
-  if(a===arena){
+  if(a===arena&&water){
+   poly([[a.x-2,top],[a.x+2,top],[a.x+1,y],[a.x-1,y]],'#c9fff566')
+   for(let j=0;j<3;j++){
+    const Y=y-.45-(j+t*1.4)%2.6
+    for(const side of [-1,1])line(a.x+side*.49,Y,a.x,Y-.35,.12,'#fcffd3')
+   }
+   for(let j=0;j<12;j++)oval(a.x+.86*Math.sin(j*27),y-(j*.43+t*1.5)%4,.069,.069,'#efffff')
+  }else if(a===arena){
    c.shadowColor='#ffe58b';c.shadowBlur=27;oval(a.x,y-1.58,1.23,1.93,'#ffe49b');oval(a.x,y-1.58,1.02,1.71,'#fffce4');c.shadowBlur=0;
    for(let side of [-1,1])line(a.x+side*1.3,y,a.x+side*1.3,y-3.25,.24,'#944430');
    line(a.x-1.68,y-3.23,a.x+1.68,y-3.23,.29,'#383746')
@@ -510,17 +644,29 @@ function paint(){
   oval(q.x,y,s+.045,.36,'#763c16');oval(q.x,y,s,.32,'#ffdc40');oval(q.x,y,s*.6,.22,'#f49a21');oval(q.x-.04,y-.11,.056,.126,'#fffec1',.38)
  }
  for(let e of enemies)if(!e.dead){
+  if(water){
+   const x=e.x,y=-(e.y??e.a.y+1.55)
+   for(let i=0;i<14;i++){let a=i*.449+t*.6;line(x,y,x+.76*Math.cos(a),y+.76*Math.sin(a),.095,'#ff5577')}
+   oval(x,y,.51,.51,'#481842');oval(x-.09,y-.09,.37,.34,'#912d60')
+   for(const s of [-1,1])oval(x+s*.17,y,.082,.11,'#fff192')
+   continue
+  }
   let y=-e.a.y-.41,x=e.x;oval(x,y,.53,.43,e.a.i>=15?'#1a486a':e.a.i>=8?'#753328':'#433654');
   for(let s of [-1,1]){oval(x+s*.36,y-.31,.12,.25,'#503c62',s*.62);oval(x+s*.19,y-.04,.09,.12,'#ffdb79')}
  }
  c.save();c.translate(p.x,-p.y);c.scale(p.face,1);
- const swing=p.ground?Math.sin(p.walk)*.21:.27;
+ if(water)c.rotate(.26*Math.abs(p.vx)/5)
+ const swing=water?.27*Math.sin(9*t):p.ground?Math.sin(p.walk)*.21:.27;
  for(let f of [-1,1])line(0,-.53,f*swing,-.12,.21,'#2e3040');
  poly([[-.25,-1.12],[-1.01,-1.25+.14*Math.sin(t*9)],[-.84,-.98],[-1.05,-.87],[-.1,-.77]],'#be3e31');
  oval(0,-.74,.36,.43,'#164956');oval(.02,-.78,.31,.37,'#32978c');
  oval(-.04,-1.3,.46,.48,'#332737');oval(.1,-1.32,.37,.36,'#ffd8aa');oval(.29,-1.31,.045,.077,'#322635');
  oval(-.07,-1.55,.46,.19,'#443044',-.17);oval(-.08,-1.68,.46,.24,'#df4140');oval(-.03,-1.59,.54,.074,'#ff6660');
- line(-.25,-1.04,.24,-1.04,.16,'#ef493d');oval(-.31,-.74,.16,.24,'#bb713f');c.restore();
+ line(-.25,-1.04,.24,-1.04,.16,'#ef493d');oval(-.31,-.74,.16,.24,'#bb713f');
+ if(water){
+  oval(.19,-1.33,.35,.22,'#0e374a');oval(.22,-1.35,.28,.15,'#8debf3')
+ }
+ c.restore();if(water)return
  c.globalAlpha=1-desert;
  for(let j=0;j<32;j++)oval(scroll+(j*7.37+t*.48)%(w/u),-baseline/u+(j*4.23+t*.41)%(h/u),.09,.042,'#ffe0ce',j+t);
  c.globalAlpha=1;if(ice>0)snowfall(85,true)
