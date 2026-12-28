@@ -19,7 +19,7 @@ npm run build
 npm run preview
 ```
 
-Deploy the contents of the generated `dist/` directory to a static HTTP host. Relative URLs support subdirectories. The source requires Vite to resolve ES imports.
+Deploy the contents of the generated `dist/` directory to a static HTTP host. Relative URLs support subdirectories. GitHub Pages can also serve main from the repository root. The import map resolves Three.js 0.180.0 and its local addons in three-addons/. Keep these files aligned with the npm version when upgrading.
 
 ## Controls
 
